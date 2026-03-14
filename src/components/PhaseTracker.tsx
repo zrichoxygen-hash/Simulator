@@ -1,54 +1,98 @@
-import React from 'react';
-import { Brain, Lightbulb, Layers, Settings, Megaphone, Check } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Brain, Lightbulb, Layers, Settings, Megaphone, Check, Flag } from 'lucide-react';
 import { motion } from 'framer-motion';
 
 interface Phase {
   id: number;
   label: string;
-  description: string;
   icon: React.ReactNode;
   status: 'complete' | 'active' | 'inactive';
 }
 
-const phases: Phase[] = [
-  {
-    id: 1,
-    label: 'Understanding',
-    description: 'Compréhension & Cadrage',
-    icon: <Brain size={20} />, 
-    status: 'complete'
-  },
-  {
-    id: 2,
-    label: 'Ideation',
-    description: 'solutions',
-    icon: <Lightbulb size={20} />, 
-    status: 'active'
-  },
-  {
-    id: 3,
-    label: 'Development',
-    description: 'Prototype',
-    icon: <Layers size={20} />, 
-    status: 'inactive'
-  },
-  {
-    id: 4,
-    label: 'Implementation',
-    description: 'Execution',
-    icon: <Settings size={20} />, 
-    status: 'inactive'
-  },
-  {
-    id: 5,
-    label: 'Communication',
-    description: 'Pitch',
-    icon: <Megaphone size={20} />, 
-    status: 'inactive'
+type LiveEvaluation = {
+  stageName?: string;
+  stages?: Array<{ name?: string }>;
+};
+
+const VALIDATED_CONFIG_KEY = 'mentor-validated-config-v1';
+const LIVE_EVALUATION_KEY = 'student-live-evaluation-v1';
+const DEFAULT_STAGES = ['Introduction du projet', 'Exploration du besoin', 'Validation de la solution'];
+const ICONS = [Brain, Lightbulb, Layers, Settings, Megaphone, Flag];
+
+function readConfiguredStages(): string[] {
+  if (typeof window === 'undefined') {
+    return DEFAULT_STAGES;
   }
-];
+
+  try {
+    const raw = window.localStorage.getItem(VALIDATED_CONFIG_KEY);
+    if (!raw) {
+      return DEFAULT_STAGES;
+    }
+
+    const parsed = JSON.parse(raw) as { stages?: Array<{ name?: unknown }> };
+    const stages = Array.isArray(parsed.stages)
+      ? parsed.stages
+          .map(item => (typeof item?.name === 'string' ? item.name.trim() : ''))
+          .filter(Boolean)
+      : [];
+
+    return stages.length > 0 ? stages : DEFAULT_STAGES;
+  } catch {
+    return DEFAULT_STAGES;
+  }
+}
+
+function readCurrentStage(): string {
+  if (typeof window === 'undefined') {
+    return DEFAULT_STAGES[0];
+  }
+
+  try {
+    const raw = window.localStorage.getItem(LIVE_EVALUATION_KEY);
+    if (!raw) {
+      return DEFAULT_STAGES[0];
+    }
+
+    const parsed = JSON.parse(raw) as LiveEvaluation;
+    return typeof parsed.stageName === 'string' && parsed.stageName.trim() ? parsed.stageName : DEFAULT_STAGES[0];
+  } catch {
+    return DEFAULT_STAGES[0];
+  }
+}
 
 const PhaseTracker: React.FC = () => {
+  const [phases, setPhases] = useState<Phase[]>([]);
+
+  useEffect(() => {
+    const refresh = () => {
+      const stageNames = readConfiguredStages();
+      const currentStage = readCurrentStage();
+      const activeIndex = Math.max(0, stageNames.findIndex(stage => stage === currentStage));
+
+      setPhases(
+        stageNames.map((label, index) => {
+          const Icon = ICONS[index % ICONS.length];
+          return {
+            id: index + 1,
+            label,
+            icon: <Icon size={20} />,
+            status: index < activeIndex ? 'complete' : index === activeIndex ? 'active' : 'inactive'
+          };
+        })
+      );
+    };
+
+    refresh();
+    window.addEventListener('mentor-config-updated', refresh as EventListener);
+    const timer = window.setInterval(refresh, 1200);
+
+    return () => {
+      window.removeEventListener('mentor-config-updated', refresh as EventListener);
+      window.clearInterval(timer);
+    };
+  }, []);
+
   return (
     <div className="space-y-6">
       <h2 className="text-xl font-semibold text-[#F3F4F6]">Phase Tracker</h2>

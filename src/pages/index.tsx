@@ -9,9 +9,11 @@ export default function Home() {
         <h1 className="text-lg font-semibold">InnovSim AI - Student</h1>
       </header>
 
-      <div className="flex flex-1">
+      <div className="flex-1 overflow-hidden px-4 pb-4">
+        <div className="h-full flex flex-col lg:flex-row gap-4">
         <Sidebar />
         <ChatInterface />
+        </div>
       </div>
     </div>
   );

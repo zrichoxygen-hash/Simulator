@@ -11,8 +11,8 @@ const MessageBubble: React.FC<MessageProps> = ({ sender, text }) => {
   const alignment = isMentor ? 'justify-start' : 'justify-end';
 
   const containerClasses = isMentor
-    ? 'bg-[#374151] text-[#F3F4F6] rounded-xl px-4 py-2 flex items-start gap-2'
-    : 'bg-[#164E63] border border-[#22D3EE] text-[#F3F4F6] rounded-xl px-4 py-2 drop-shadow-[0_0_8px_rgba(34,211,238,0.4)]';
+    ? 'bg-[#374151] text-[#F3F4F6] rounded-xl px-4 py-2 flex items-start gap-2 whitespace-pre-wrap leading-relaxed'
+    : 'bg-[#164E63] border border-[#22D3EE] text-[#F3F4F6] rounded-xl px-4 py-2 drop-shadow-[0_0_8px_rgba(34,211,238,0.4)] whitespace-pre-wrap leading-relaxed';
 
   return (
     <motion.div

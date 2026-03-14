@@ -6,10 +6,22 @@ type ChatInputProps = {
   onValidateSubmit?: (text: string) => Promise<void> | void;
   disabled?: boolean;
   completed?: boolean;
+  stageName?: string;
+  starLevel?: 1 | 2 | 3;
 };
 
-const ChatInput: React.FC<ChatInputProps> = ({ onSubmit, onValidateSubmit, disabled = false, completed = false }) => {
+const ChatInput: React.FC<ChatInputProps> = ({
+  onSubmit,
+  onValidateSubmit,
+  disabled = false,
+  completed = false,
+  stageName = '',
+  starLevel = 1
+}) => {
   const [text, setText] = useState('');
+
+  const isIntroduction = stageName.trim().toLowerCase().includes('introduction');
+  const effectiveDifficulty: 1 | 2 | 3 = isIntroduction ? 1 : starLevel;
 
   const runSubmit = async (submitType: 'send' | 'validate') => {
     if (disabled || completed) {
@@ -37,11 +49,20 @@ const ChatInput: React.FC<ChatInputProps> = ({ onSubmit, onValidateSubmit, disab
 
   return (
     <form onSubmit={handleSubmit} className="w-full mt-4 flex items-center gap-2">
+      <div className="px-2 h-10 min-w-[90px] bg-[#111827] border border-[#374151] rounded-lg text-[#F3F4F6] text-xs flex items-center justify-center">
+        {isIntroduction ? 'Intro' : `${effectiveDifficulty}★ / 3★`}
+      </div>
       <input
         type="text"
         value={text}
         onChange={e => setText(e.target.value)}
-        placeholder={completed ? 'Conversation completed.' : "Apply SCAMPER 'Substitute' here..."}
+        placeholder={
+          completed
+            ? 'Conversation completed.'
+            : isIntroduction
+              ? 'Presente ton projet (probleme, cible, solution, valeur)...'
+              : `Reponds pour l'etape en cours (${effectiveDifficulty}★)...`
+        }
         disabled={disabled || completed}
         className="flex-1 px-4 py-2 bg-[#111827] border border-[#374151] rounded-lg text-[#F3F4F6] placeholder-[#9CA3AF] focus:outline-none focus:border-[#22D3EE] focus:drop-shadow-[0_0_12px_rgba(34,211,238,0.5)]"
       />
