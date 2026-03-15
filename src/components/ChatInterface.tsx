@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import MessageBubble from './MessageBubble';
 import ChatInput from './ChatInput';
+import { getSupabaseClient } from '../lib/supabaseClient';
 
 type ChatMessage = {
   sender: 'mentor' | 'user';
@@ -15,6 +16,7 @@ type ChatApiResponse = {
   starLevel: 1 | 2 | 3;
   evaluationTriggered: boolean;
   stageScore20: number;
+  conversationStatus: 'open' | 'completed';
 };
 
 type EvaluationCriterion = {
@@ -26,12 +28,87 @@ type InterviewStage = {
   name: string;
 };
 
+type FrequencyLevel = 'never' | 'low' | 'medium' | 'high';
+type ToneOption = 'direct-exigeant' | 'narratif-immersif' | 'technique-froid' | 'mix-narratif-technique';
+type StructureOption = 'paragraph-question' | 'two-paragraph-question' | 'paragraph-table-question' | 'libre';
+
+type SimulationFlowConfig = {
+  persona: string;
+  tone: ToneOption;
+  responseStructure: StructureOption;
+  clarificationMode: 'recentrer-details';
+  metaPolicy: 'refus-sanction-retour';
+  visuals: {
+    mermaid: FrequencyLevel;
+    tables: FrequencyLevel;
+    statistics: FrequencyLevel;
+  };
+  adminPriority: 'absolute';
+};
+
 const CRITERIA_STORAGE_KEY = 'mentor-evaluation-criteria-v1';
 const USER_STORAGE_KEY = 'student-user-id-v1';
 const SCRIPT_STORAGE_KEY = 'mentor-script-reference-v1';
 const STAGES_STORAGE_KEY = 'mentor-interview-stages-v1';
 const VALIDATED_CONFIG_KEY = 'mentor-validated-config-v1';
 const LIVE_EVALUATION_KEY = 'student-live-evaluation-v1';
+const FLOW_CONFIG_STORAGE_KEY = 'mentor-simulation-flow-config-v1';
+
+const DEFAULT_FLOW_CONFIG: SimulationFlowConfig = {
+  persona: 'Evaluateur IA strict de simulation',
+  tone: 'direct-exigeant',
+  responseStructure: 'paragraph-question',
+  clarificationMode: 'recentrer-details',
+  metaPolicy: 'refus-sanction-retour',
+  visuals: {
+    mermaid: 'low',
+    tables: 'medium',
+    statistics: 'low'
+  },
+  adminPriority: 'absolute'
+};
+
+function loadFlowConfig(): SimulationFlowConfig {
+  if (typeof window === 'undefined') {
+    return DEFAULT_FLOW_CONFIG;
+  }
+
+  try {
+    const raw = window.localStorage.getItem(FLOW_CONFIG_STORAGE_KEY);
+    if (!raw) {
+      return DEFAULT_FLOW_CONFIG;
+    }
+
+    const parsed = JSON.parse(raw) as Partial<SimulationFlowConfig>;
+    return {
+      persona: typeof parsed.persona === 'string' && parsed.persona.trim() ? parsed.persona.trim() : DEFAULT_FLOW_CONFIG.persona,
+      tone:
+        parsed.tone === 'direct-exigeant' || parsed.tone === 'narratif-immersif' || parsed.tone === 'technique-froid' || parsed.tone === 'mix-narratif-technique'
+          ? parsed.tone
+          : DEFAULT_FLOW_CONFIG.tone,
+      responseStructure:
+        parsed.responseStructure === 'paragraph-question' || parsed.responseStructure === 'two-paragraph-question' || parsed.responseStructure === 'paragraph-table-question' || parsed.responseStructure === 'libre'
+          ? parsed.responseStructure
+          : DEFAULT_FLOW_CONFIG.responseStructure,
+      clarificationMode: 'recentrer-details',
+      metaPolicy: 'refus-sanction-retour',
+      visuals: {
+        mermaid: parsed.visuals?.mermaid === 'never' || parsed.visuals?.mermaid === 'low' || parsed.visuals?.mermaid === 'medium' || parsed.visuals?.mermaid === 'high'
+          ? parsed.visuals.mermaid
+          : DEFAULT_FLOW_CONFIG.visuals.mermaid,
+        tables: parsed.visuals?.tables === 'never' || parsed.visuals?.tables === 'low' || parsed.visuals?.tables === 'medium' || parsed.visuals?.tables === 'high'
+          ? parsed.visuals.tables
+          : DEFAULT_FLOW_CONFIG.visuals.tables,
+        statistics: parsed.visuals?.statistics === 'never' || parsed.visuals?.statistics === 'low' || parsed.visuals?.statistics === 'medium' || parsed.visuals?.statistics === 'high'
+          ? parsed.visuals.statistics
+          : DEFAULT_FLOW_CONFIG.visuals.statistics
+      },
+      adminPriority: 'absolute'
+    };
+  } catch {
+    return DEFAULT_FLOW_CONFIG;
+  }
+}
 
 function readPreviousLiveScores(): number[] {
   if (typeof window === 'undefined') {
@@ -108,7 +185,7 @@ function loadStages(): InterviewStage[] {
   }
 }
 
-function loadValidatedConfig(): { criteria: EvaluationCriterion[]; stages: InterviewStage[]; scriptReference: string } | null {
+function loadValidatedConfig(): { criteria: EvaluationCriterion[]; stages: InterviewStage[]; scriptReference: string; flowConfig: SimulationFlowConfig; configurationId: number | null } | null {
   if (typeof window === 'undefined') {
     return null;
   }
@@ -120,9 +197,11 @@ function loadValidatedConfig(): { criteria: EvaluationCriterion[]; stages: Inter
     }
 
     const parsed = JSON.parse(raw) as {
+      configurationId?: unknown;
       scriptReference?: unknown;
       criteria?: Array<{ name?: unknown; coefficient?: unknown; score?: unknown }>;
       stages?: Array<{ name?: unknown }>;
+      flowConfig?: Partial<SimulationFlowConfig>;
     };
 
     const criteria = Array.isArray(parsed.criteria)
@@ -147,7 +226,9 @@ function loadValidatedConfig(): { criteria: EvaluationCriterion[]; stages: Inter
     return {
       criteria,
       stages,
-      scriptReference: typeof parsed.scriptReference === 'string' ? parsed.scriptReference : ''
+      configurationId: Number.isFinite(parsed.configurationId) ? Number(parsed.configurationId) : null,
+      scriptReference: typeof parsed.scriptReference === 'string' ? parsed.scriptReference : '',
+      flowConfig: parsed.flowConfig ? loadFlowConfig() : loadFlowConfig()
     };
   } catch {
     return null;
@@ -163,6 +244,8 @@ const ChatInterface: React.FC = () => {
   const [criteria, setCriteria] = useState<EvaluationCriterion[]>([]);
   const [stages, setStages] = useState<InterviewStage[]>([]);
   const [scriptReference, setScriptReference] = useState<string>('');
+  const [flowConfig, setFlowConfig] = useState<SimulationFlowConfig>(DEFAULT_FLOW_CONFIG);
+  const [simulationConfigId, setSimulationConfigId] = useState<number | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [isSending, setIsSending] = useState(false);
   const [conversationStatus, setConversationStatus] = useState<'open' | 'completed'>('open');
@@ -181,12 +264,16 @@ const ChatInterface: React.FC = () => {
       setCriteria(validated.criteria);
       setStages(validated.stages);
       setScriptReference(validated.scriptReference);
+      setFlowConfig(validated.flowConfig);
+      setSimulationConfigId(validated.configurationId);
       return;
     }
 
     setCriteria(loadCriteria());
     setStages(loadStages());
     setScriptReference(window.localStorage.getItem(SCRIPT_STORAGE_KEY) ?? '');
+    setFlowConfig(loadFlowConfig());
+    setSimulationConfigId(null);
   };
 
   useEffect(() => {
@@ -194,14 +281,42 @@ const ChatInterface: React.FC = () => {
       return;
     }
 
-    const existing = window.localStorage.getItem(USER_STORAGE_KEY);
-    if (existing && existing.trim()) {
-      setUserId(existing);
-    } else {
-      const newId = generateStudentId();
-      window.localStorage.setItem(USER_STORAGE_KEY, newId);
-      setUserId(newId);
-    }
+    const supabase = getSupabaseClient();
+
+    const syncUserIdFromSession = async () => {
+      if (!supabase) {
+        const existing = window.localStorage.getItem(USER_STORAGE_KEY);
+        if (existing && existing.trim()) {
+          setUserId(existing);
+          return;
+        }
+
+        const newId = generateStudentId();
+        window.localStorage.setItem(USER_STORAGE_KEY, newId);
+        setUserId(newId);
+        return;
+      }
+
+      const { data } = await supabase.auth.getSession();
+      const sessionUserId = data.session?.user?.id;
+
+      if (sessionUserId) {
+        window.localStorage.setItem(USER_STORAGE_KEY, sessionUserId);
+        setUserId(sessionUserId);
+        return;
+      }
+
+      const existing = window.localStorage.getItem(USER_STORAGE_KEY);
+      if (existing && existing.trim()) {
+        setUserId(existing);
+      } else {
+        const newId = generateStudentId();
+        window.localStorage.setItem(USER_STORAGE_KEY, newId);
+        setUserId(newId);
+      }
+    };
+
+    void syncUserIdFromSession();
 
     syncConfigFromStorage();
 
@@ -210,7 +325,8 @@ const ChatInterface: React.FC = () => {
         event.key === VALIDATED_CONFIG_KEY ||
         event.key === CRITERIA_STORAGE_KEY ||
         event.key === SCRIPT_STORAGE_KEY ||
-        event.key === STAGES_STORAGE_KEY
+        event.key === STAGES_STORAGE_KEY ||
+        event.key === FLOW_CONFIG_STORAGE_KEY
       ) {
         syncConfigFromStorage();
       }
@@ -218,11 +334,34 @@ const ChatInterface: React.FC = () => {
 
     window.addEventListener('storage', onStorage);
     window.addEventListener('mentor-config-updated', syncConfigFromStorage as EventListener);
+
+    const authSubscription = supabase
+      ? supabase.auth.onAuthStateChange((_event, session) => {
+          const sessionUserId = session?.user?.id;
+          if (sessionUserId) {
+            window.localStorage.setItem(USER_STORAGE_KEY, sessionUserId);
+            setUserId(sessionUserId);
+            return;
+          }
+
+          const existing = window.localStorage.getItem(USER_STORAGE_KEY);
+          if (existing && existing.trim()) {
+            setUserId(existing);
+            return;
+          }
+
+          const newId = generateStudentId();
+          window.localStorage.setItem(USER_STORAGE_KEY, newId);
+          setUserId(newId);
+        })
+      : null;
+
     const timer = window.setInterval(syncConfigFromStorage, 1200);
 
     return () => {
       window.removeEventListener('storage', onStorage);
       window.removeEventListener('mentor-config-updated', syncConfigFromStorage as EventListener);
+      authSubscription?.data.subscription.unsubscribe();
       window.clearInterval(timer);
     };
   }, []);
@@ -250,6 +389,8 @@ const ChatInterface: React.FC = () => {
             criteria,
             stages,
             scriptReference,
+            simulationConfigId,
+            simulationFlowConfig: flowConfig,
             markCompleted: false,
             previousCriterionScores: [],
             message: 'Debute la simulation maintenant.',
@@ -263,6 +404,7 @@ const ChatInterface: React.FC = () => {
 
         const data = (await response.json()) as ChatApiResponse;
         setMessages([{ sender: 'mentor', text: data.reply }]);
+        setConversationStatus(data.conversationStatus === 'completed' ? 'completed' : 'open');
         if (typeof data.stageName === 'string' && data.stageName.trim()) {
           setCurrentStageName(data.stageName.trim());
         }
@@ -287,7 +429,9 @@ const ChatInterface: React.FC = () => {
     conversationStartedAt,
     criteria,
     stages,
-    scriptReference
+    scriptReference,
+    flowConfig,
+    simulationConfigId
   ]);
 
   const sendMessage = async (text: string, markCompleted: boolean) => {
@@ -314,6 +458,8 @@ const ChatInterface: React.FC = () => {
           criteria,
           stages,
           scriptReference,
+          simulationConfigId,
+          simulationFlowConfig: flowConfig,
           markCompleted,
           previousCriterionScores,
           message: text,
@@ -327,6 +473,7 @@ const ChatInterface: React.FC = () => {
 
       const data = (await response.json()) as ChatApiResponse;
       setMessages(prev => [...prev, { sender: 'mentor', text: data.reply }]);
+      setConversationStatus(data.conversationStatus === 'completed' ? 'completed' : 'open');
       if (typeof data.stageName === 'string' && data.stageName.trim()) {
         setCurrentStageName(data.stageName.trim());
       }
@@ -343,9 +490,11 @@ const ChatInterface: React.FC = () => {
               criterionExplanations: Array.isArray(data.criterionExplanations) ? data.criterionExplanations : [],
               criteria,
               stages,
+              flowConfig,
               starLevel: data.starLevel,
               evaluationTriggered: data.evaluationTriggered === true,
               stageScore20: Number.isFinite(data.stageScore20) ? data.stageScore20 : 7,
+              conversationStatus: data.conversationStatus === 'completed' ? 'completed' : 'open',
               stageName: data.stageName,
               updatedAt: new Date().toISOString(),
               conversationId
@@ -353,7 +502,6 @@ const ChatInterface: React.FC = () => {
           );
         }
       }
-      setConversationStatus(markCompleted ? 'completed' : 'open');
     } catch {
       setError('Mentor service is unavailable. Please retry.');
     } finally {

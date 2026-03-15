@@ -124,7 +124,7 @@ const EvaluationDashboard: React.FC = () => {
   const [stageName, setStageName] = useState<string>('');
   const [starLevel, setStarLevel] = useState<number | null>(null);
   const [evaluationTriggered, setEvaluationTriggered] = useState<boolean>(false);
-  const [stageScore20, setStageScore20] = useState<number>(7);
+  const [stageScore20, setStageScore20] = useState<number>(0);
   const [expandedRows, setExpandedRows] = useState<Record<number, boolean>>({});
 
   useEffect(() => {
@@ -137,7 +137,7 @@ const EvaluationDashboard: React.FC = () => {
       setStageName(live.stageName ?? '');
       setStarLevel(Number.isFinite(live.starLevel) ? Number(live.starLevel) : null);
       setEvaluationTriggered(live.evaluationTriggered === true);
-      setStageScore20(Number.isFinite(live.stageScore20) ? Number(live.stageScore20) : 7);
+      setStageScore20(Number.isFinite(live.stageScore20) ? Number(live.stageScore20) : 0);
     };
 
     refresh();
@@ -161,8 +161,8 @@ const EvaluationDashboard: React.FC = () => {
           ) : null}
         </p>
         <p className="text-xs text-slate-300 mt-1">
-          Etat de correction: <span className={evaluationTriggered ? 'text-emerald-300 font-medium' : 'text-slate-400'}>
-            {evaluationTriggered ? 'Evaluation appliquee (passage etoile/etape)' : 'Pas de correction sur ce tour'}
+          Etat de correction: <span className={evaluationTriggered ? 'text-emerald-300 font-medium' : 'text-slate-300'}>
+            {evaluationTriggered ? 'Recalcul + transition etoile/etape' : 'Recalcul live (sans transition)'}
           </span>
         </p>
         <p className="text-xs text-slate-300 mt-1">

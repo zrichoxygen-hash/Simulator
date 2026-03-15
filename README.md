@@ -56,7 +56,10 @@ Create `.env.local` in the project root:
 
 ```bash
 SUPABASE_URL=your_supabase_project_url
-SUPABASE_ANON_KEY=your_supabase_key
+NEXT_PUBLIC_SUPABASE_URL=your_supabase_project_url
+NEXT_PUBLIC_SUPABASE_ANON_KEY=your_supabase_publishable_or_anon_key
+SUPABASE_SERVICE_ROLE_KEY=your_supabase_secret_server_key
+SUPABASE_ANON_KEY=optional_server_fallback_anon_key
 SUPABASE_CHAT_TABLE=simulation_chat_logs
 OPENAI_API_KEY=your_openai_key
 OPENAI_MODEL=gpt-4o-mini
@@ -65,6 +68,7 @@ OPENAI_MODEL=gpt-4o-mini
 Notes:
 
 - Do not use `NEXT_PUBLIC_*` for sensitive keys intended only for server routes.
+- `NEXT_PUBLIC_SUPABASE_ANON_KEY` must be a browser-safe key (publishable/anon), never a secret key (`sb_secret_*`).
 - `SUPABASE_CHAT_TABLE` is optional. Default: `simulation_chat_logs`.
 - `OPENAI_API_KEY` can also be provided in `API.env` (server-side fallback loading).
 - If Supabase is not configured or table insert fails, chat still works (non-blocking persistence).

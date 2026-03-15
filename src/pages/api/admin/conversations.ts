@@ -4,25 +4,20 @@ type ConversationRow = {
   conversation_id: string;
   message_count: number;
   user_id?: string | null;
+  simulation_config_id?: number | null;
+  conversation_started_at?: string | null;
   script_reference?: string | null;
+  stages?: string[] | null;
+  criteria_with_coefficients?: Array<{ name?: string; coefficient?: number }> | null;
   current_stage?: string | null;
   overall_weighted_score?: number | null;
   conversation_status?: string | null;
   conversation_duration_seconds?: number | null;
-  criterion_1_coefficient?: number | null;
-  criterion_2_coefficient?: number | null;
-  criterion_3_coefficient?: number | null;
-  criterion_4_coefficient?: number | null;
-  criterion_5_coefficient?: number | null;
-  criterion_1_score?: number | null;
-  criterion_2_score?: number | null;
-  criterion_3_score?: number | null;
-  criterion_4_score?: number | null;
-  criterion_5_score?: number | null;
   criteria_labels?: string[] | null;
   criteria_scores?: number[] | null;
   criteria_coefficients?: number[] | null;
   transcript?: Array<{ sender: 'mentor' | 'user'; text: string }> | null;
+  full_conversation_transcript?: string | null;
   last_user_message: string | null;
   last_mentor_reply: string | null;
   updated_at: string;
@@ -87,27 +82,28 @@ export default async function handler(
       conversation_id: String(row.conversation_id ?? ''),
       message_count: Number(row.message_count ?? 0),
       user_id: typeof row.user_id === 'string' ? row.user_id : null,
+      simulation_config_id: typeof row.simulation_config_id === 'number' ? row.simulation_config_id : null,
+      conversation_started_at: typeof row.conversation_started_at === 'string' ? row.conversation_started_at : null,
       script_reference: typeof row.script_reference === 'string' ? row.script_reference : null,
+      stages: Array.isArray(row.stages)
+        ? row.stages.filter((v): v is string => typeof v === 'string')
+        : null,
+      criteria_with_coefficients: Array.isArray(row.criteria_with_coefficients)
+        ? row.criteria_with_coefficients
+            .filter(
+              (item): item is { name?: string; coefficient?: number } =>
+                typeof item === 'object' && item !== null
+            )
+            .map(item => ({
+              name: typeof item.name === 'string' ? item.name : undefined,
+              coefficient: typeof item.coefficient === 'number' ? item.coefficient : undefined
+            }))
+        : null,
       current_stage: typeof row.current_stage === 'string' ? row.current_stage : null,
       overall_weighted_score: typeof row.overall_weighted_score === 'number' ? row.overall_weighted_score : null,
       conversation_status: typeof row.conversation_status === 'string' ? row.conversation_status : null,
       conversation_duration_seconds:
         typeof row.conversation_duration_seconds === 'number' ? row.conversation_duration_seconds : null,
-      criterion_1_coefficient:
-        typeof row.criterion_1_coefficient === 'number' ? row.criterion_1_coefficient : null,
-      criterion_2_coefficient:
-        typeof row.criterion_2_coefficient === 'number' ? row.criterion_2_coefficient : null,
-      criterion_3_coefficient:
-        typeof row.criterion_3_coefficient === 'number' ? row.criterion_3_coefficient : null,
-      criterion_4_coefficient:
-        typeof row.criterion_4_coefficient === 'number' ? row.criterion_4_coefficient : null,
-      criterion_5_coefficient:
-        typeof row.criterion_5_coefficient === 'number' ? row.criterion_5_coefficient : null,
-      criterion_1_score: typeof row.criterion_1_score === 'number' ? row.criterion_1_score : null,
-      criterion_2_score: typeof row.criterion_2_score === 'number' ? row.criterion_2_score : null,
-      criterion_3_score: typeof row.criterion_3_score === 'number' ? row.criterion_3_score : null,
-      criterion_4_score: typeof row.criterion_4_score === 'number' ? row.criterion_4_score : null,
-      criterion_5_score: typeof row.criterion_5_score === 'number' ? row.criterion_5_score : null,
       criteria_labels: Array.isArray(row.criteria_labels)
         ? row.criteria_labels.filter((v): v is string => typeof v === 'string')
         : null,
@@ -130,6 +126,8 @@ export default async function handler(
             )
             .map(msg => ({ sender: msg.sender, text: msg.text }))
         : null,
+      full_conversation_transcript:
+        typeof row.full_conversation_transcript === 'string' ? row.full_conversation_transcript : null,
       last_user_message: typeof row.last_user_message === 'string' ? row.last_user_message : null,
       last_mentor_reply: typeof row.last_mentor_reply === 'string' ? row.last_mentor_reply : null,
       updated_at: String(row.updated_at ?? '')

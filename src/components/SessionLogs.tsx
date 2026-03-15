@@ -4,25 +4,20 @@ type ConversationRow = {
   conversation_id: string;
   message_count: number;
   user_id?: string | null;
+  simulation_config_id?: number | null;
+  conversation_started_at?: string | null;
   script_reference?: string | null;
+  stages?: string[] | null;
+  criteria_with_coefficients?: Array<{ name?: string; coefficient?: number }> | null;
   current_stage?: string | null;
   overall_weighted_score?: number | null;
   conversation_status?: string | null;
   conversation_duration_seconds?: number | null;
-  criterion_1_coefficient?: number | null;
-  criterion_2_coefficient?: number | null;
-  criterion_3_coefficient?: number | null;
-  criterion_4_coefficient?: number | null;
-  criterion_5_coefficient?: number | null;
-  criterion_1_score?: number | null;
-  criterion_2_score?: number | null;
-  criterion_3_score?: number | null;
-  criterion_4_score?: number | null;
-  criterion_5_score?: number | null;
   criteria_labels?: string[] | null;
   criteria_scores?: number[] | null;
   criteria_coefficients?: number[] | null;
   transcript?: Array<{ sender: 'mentor' | 'user'; text: string }> | null;
+  full_conversation_transcript?: string | null;
   last_user_message: string | null;
   last_mentor_reply: string | null;
   updated_at: string;
@@ -44,26 +39,10 @@ function getCriterionInfo(row: ConversationRow, index: number): { name: string; 
   const scores = row.criteria_scores ?? [];
   const coeffs = row.criteria_coefficients ?? [];
 
-  const fallbackScores = [
-    row.criterion_1_score ?? null,
-    row.criterion_2_score ?? null,
-    row.criterion_3_score ?? null,
-    row.criterion_4_score ?? null,
-    row.criterion_5_score ?? null
-  ];
-
-  const fallbackCoeffs = [
-    row.criterion_1_coefficient ?? null,
-    row.criterion_2_coefficient ?? null,
-    row.criterion_3_coefficient ?? null,
-    row.criterion_4_coefficient ?? null,
-    row.criterion_5_coefficient ?? null
-  ];
-
   return {
     name: names[index] ?? `Critere ${index + 1}`,
-    score: typeof scores[index] === 'number' ? scores[index] : fallbackScores[index],
-    coefficient: typeof coeffs[index] === 'number' ? coeffs[index] : fallbackCoeffs[index]
+    score: typeof scores[index] === 'number' ? scores[index] : null,
+    coefficient: typeof coeffs[index] === 'number' ? coeffs[index] : null
   };
 }
 
@@ -165,7 +144,7 @@ const SessionLogs: React.FC = () => {
 
   return (
     <div className="bg-[#334155] border border-slate-700 rounded-2xl shadow-2xl backdrop-blur p-6">
-      <h2 className="text-xl font-semibold mb-4">Student Session Logs & Advanced Filters</h2>
+      <h2 className="text-xl font-semibold mb-4">Simulation Session Logs & Advanced Filters</h2>
       <div className="flex gap-4 mb-6 flex-wrap">
         <input
           value={userFilter}
@@ -230,9 +209,11 @@ const SessionLogs: React.FC = () => {
             <tr>
               <th className="text-left py-3 px-4">User ID</th>
               <th className="text-left py-3 px-4">Conversation ID</th>
+              <th className="text-left py-3 px-4">Config ID</th>
               <th className="text-left py-3 px-4">Stage</th>
               <th className="text-left py-3 px-4">Status</th>
               <th className="text-left py-3 px-4">Overall Score</th>
+              <th className="text-left py-3 px-4">Started At</th>
               <th className="text-left py-3 px-4">Duration</th>
               <th className="text-left py-3 px-4">Messages</th>
               <th className="text-left py-3 px-4">Critere 1</th>
@@ -240,7 +221,9 @@ const SessionLogs: React.FC = () => {
               <th className="text-left py-3 px-4">Critere 3</th>
               <th className="text-left py-3 px-4">Critere 4</th>
               <th className="text-left py-3 px-4">Critere 5</th>
-              <th className="text-left py-3 px-4">Script Source</th>
+              <th className="text-left py-3 px-4">Simulation Script</th>
+              <th className="text-left py-3 px-4">Stages</th>
+              <th className="text-left py-3 px-4">Criteres + Coefs</th>
               <th className="text-left py-3 px-4">Last User Message</th>
               <th className="text-left py-3 px-4">Updated At</th>
             </tr>
@@ -248,7 +231,7 @@ const SessionLogs: React.FC = () => {
           <tbody>
             {!loading && tableRows.length === 0 && (
               <tr className="border-t border-slate-700">
-                <td className="py-3 px-4 text-slate-300" colSpan={15}>
+                <td className="py-3 px-4 text-slate-300" colSpan={19}>
                   No conversations found.
                 </td>
               </tr>
@@ -261,6 +244,7 @@ const SessionLogs: React.FC = () => {
               >
                 <td className="py-3 px-4 font-mono text-xs">{row.user_id ?? 'anonymous'}</td>
                 <td className="py-3 px-4 font-mono text-xs">{row.conversation_id}</td>
+                <td className="py-3 px-4 font-mono text-xs">{row.simulation_config_id ?? '-'}</td>
                 <td className="py-3 px-4">{row.current_stage ?? 'N/A'}</td>
                 <td className="py-3 px-4">
                   {(() => {
@@ -270,6 +254,7 @@ const SessionLogs: React.FC = () => {
                   })()}
                 </td>
                 <td className="py-3 px-4">{row.overall_weighted_score ?? '-'}</td>
+                <td className="py-3 px-4">{row.conversation_started_at ? new Date(row.conversation_started_at).toLocaleString() : '-'}</td>
                 <td className="py-3 px-4">{formatDuration(row.conversation_duration_seconds ?? 0)}</td>
                 <td className="py-3 px-4">{row.message_count}</td>
                 {[0, 1, 2, 3, 4].map(i => {
@@ -285,6 +270,25 @@ const SessionLogs: React.FC = () => {
                 })}
                 <td className="py-3 px-4 max-w-[280px] truncate" title={row.script_reference ?? ''}>
                   {row.script_reference ?? 'N/A'}
+                </td>
+                <td className="py-3 px-4 max-w-[220px] truncate" title={(row.stages ?? []).join(' > ')}>
+                  {(row.stages ?? []).length > 0 ? (row.stages ?? []).join(' > ') : 'N/A'}
+                </td>
+                <td
+                  className="py-3 px-4 max-w-[280px] truncate"
+                  title={
+                    Array.isArray(row.criteria_with_coefficients)
+                      ? row.criteria_with_coefficients
+                          .map(item => `${item.name ?? 'critere'} (${item.coefficient ?? '-'})`)
+                          .join(', ')
+                      : ''
+                  }
+                >
+                  {Array.isArray(row.criteria_with_coefficients) && row.criteria_with_coefficients.length > 0
+                    ? row.criteria_with_coefficients
+                        .map(item => `${item.name ?? 'critere'} (${item.coefficient ?? '-'})`)
+                        .join(', ')
+                    : 'N/A'}
                 </td>
                 <td className="py-3 px-4 max-w-[320px] truncate" title={row.last_user_message ?? ''}>
                   {row.last_user_message ?? 'N/A'}
@@ -309,9 +313,27 @@ const SessionLogs: React.FC = () => {
           <p className="text-sm text-slate-300 mb-2">
             <span className="font-mono">{selected.conversation_id}</span> - user: {selected.user_id ?? 'anonymous'}
           </p>
+          <p className="text-sm text-slate-300 mb-2">simulation config id: {selected.simulation_config_id ?? 'N/A'}</p>
           <p className="text-sm text-slate-300 mb-2">stage: {selected.current_stage ?? 'N/A'}</p>
           <p className="text-sm text-slate-300 mb-4">
             script: {selected.script_reference ?? 'N/A'}
+          </p>
+          {selected.full_conversation_transcript && (
+            <div className="mb-4">
+              <p className="text-sm text-slate-300 mb-2">transcript complet (texte):</p>
+              <pre className="text-xs text-slate-100 whitespace-pre-wrap bg-[#0B1220] border border-slate-700 rounded-lg p-3 max-h-48 overflow-auto">{selected.full_conversation_transcript}</pre>
+            </div>
+          )}
+          <p className="text-sm text-slate-300 mb-2">
+            stages: {(selected.stages ?? []).length > 0 ? (selected.stages ?? []).join(' > ') : 'N/A'}
+          </p>
+          <p className="text-sm text-slate-300 mb-4">
+            criteres + coefficients:{' '}
+            {Array.isArray(selected.criteria_with_coefficients) && selected.criteria_with_coefficients.length > 0
+              ? selected.criteria_with_coefficients
+                  .map(item => `${item.name ?? 'critere'} (${item.coefficient ?? '-'})`)
+                  .join(', ')
+              : 'N/A'}
           </p>
           <div className="space-y-2 max-h-72 overflow-y-auto pr-2">
             {selectedTranscript.length === 0 && <p className="text-sm text-slate-300">No transcript available.</p>}

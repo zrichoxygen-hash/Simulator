@@ -22,29 +22,42 @@ const ChatInput: React.FC<ChatInputProps> = ({
 
   const isIntroduction = stageName.trim().toLowerCase().includes('introduction');
   const effectiveDifficulty: 1 | 2 | 3 = isIntroduction ? 1 : starLevel;
+  const trimmedText = text.trim();
+  const canSend = !disabled && !completed && trimmedText.length > 0;
 
   const runSubmit = async (submitType: 'send' | 'validate') => {
-    if (disabled || completed) {
+    if (submitType === 'send' && !canSend) {
       return;
     }
 
-    const trimmed = text.trim();
-    if (!trimmed) {
+    if (submitType === 'validate' && (disabled || completed)) {
       return;
     }
+
+    const payload = submitType === 'validate'
+      ? (trimmedText || 'Validation finale sans commentaire.')
+      : trimmedText;
 
     if (submitType === 'validate' && onValidateSubmit) {
-      await onValidateSubmit(trimmed);
+      await onValidateSubmit(payload);
     } else if (onSubmit) {
-      await onSubmit(trimmed);
+      await onSubmit(payload);
     }
 
     setText('');
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     await runSubmit('send');
+  };
+
+  const handleSendClick = async () => {
+    await runSubmit('send');
+  };
+
+  const handleValidateClick = async () => {
+    await runSubmit('validate');
   };
 
   return (
@@ -67,17 +80,17 @@ const ChatInput: React.FC<ChatInputProps> = ({
         className="flex-1 px-4 py-2 bg-[#111827] border border-[#374151] rounded-lg text-[#F3F4F6] placeholder-[#9CA3AF] focus:outline-none focus:border-[#22D3EE] focus:drop-shadow-[0_0_12px_rgba(34,211,238,0.5)]"
       />
       <button
-        type="submit"
-        disabled={disabled || completed}
-        className="w-12 h-12 flex items-center justify-center bg-[#1F2937] border border-[#374151] rounded-lg hover:bg-[#111827]"
+        type="button"
+        onClick={() => void handleSendClick()}
+        disabled={!canSend}
+        className="w-12 h-12 flex items-center justify-center bg-[#1F2937] border border-[#374151] rounded-lg hover:bg-[#111827] disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-[#1F2937]"
       >
         <Send size={20} className="text-[#9CA3AF]" />
       </button>
       <button
         type="button"
-        onClick={() => runSubmit('validate')}
-        disabled={disabled || completed}
-        className="px-3 h-12 bg-emerald-700/30 border border-emerald-500 rounded-lg text-emerald-200 text-sm hover:bg-emerald-700/50 disabled:opacity-50"
+        onClick={() => void handleValidateClick()}
+        className="px-3 h-12 bg-emerald-700/30 border border-emerald-500 rounded-lg text-emerald-200 text-sm hover:bg-emerald-700/50"
       >
         Valider et envoyer
       </button>
