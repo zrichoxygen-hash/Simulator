@@ -236,6 +236,22 @@ function loadValidatedConfig(): { criteria: EvaluationCriterion[]; stages: Inter
 }
 
 const ChatInterface: React.FC = () => {
+    // Ajout état pour simulateurs
+    const [simulateurs, setSimulateurs] = useState<Array<{ prompt_id: string; titre: string; description: string }>>([]);
+    const [selectedPromptId, setSelectedPromptId] = useState<string>('');
+
+    // Charger la liste des simulateurs depuis Supabase
+    useEffect(() => {
+      const fetchSimulateurs = async () => {
+        const supabase = getSupabaseClient();
+        const { data, error } = await supabase.from('promptID').select('prompt_id, titre, description');
+        if (!error && Array.isArray(data)) {
+          setSimulateurs(data);
+          if (data.length > 0) setSelectedPromptId(data[0].prompt_id);
+        }
+      };
+      fetchSimulateurs();
+    }, []);
   const [conversationId, setConversationId] = useState<string>(
     () => `conv-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
   );
@@ -434,6 +450,7 @@ const ChatInterface: React.FC = () => {
     simulationConfigId
   ]);
 
+  // Nouvelle logique : communication/simulation via OpenAI, évaluation inchangée
   const sendMessage = async (text: string, markCompleted: boolean) => {
     if (isSending || conversationStatus === 'completed') {
       return;
@@ -441,11 +458,43 @@ const ChatInterface: React.FC = () => {
 
     setError(null);
     const nextHistory: ChatMessage[] = [...messages, { sender: 'user', text }];
-    const previousCriterionScores = readPreviousLiveScores();
     setMessages(nextHistory);
     setIsSending(true);
 
     try {
+      // Communication/simulation : appel direct à OpenAI avec prompt_id sélectionné
+      const response = await fetch('/api/chat/openai', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ message: text, prompt_id: selectedPromptId })
+      });
+
+      if (!response.ok) {
+        throw new Error('OpenAI service unavailable.');
+      }
+
+      const data = await response.json();
+      setMessages(prev => [...prev, { sender: 'mentor', text: data.reply }]);
+    } catch {
+      setError('OpenAI service is unavailable. Please retry.');
+    } finally {
+      setIsSending(false);
+    }
+  };
+
+  // L'évaluation reste inchangée (utilise /api/hello)
+  const handleValidateAndSend = async (text: string) => {
+    if (isSending || conversationStatus === 'completed') {
+      return;
+    }
+    setError(null);
+    setIsSending(true);
+    try {
+      const nextHistory: ChatMessage[] = [...messages, { sender: 'user', text }];
+      setMessages(nextHistory);
+      const previousCriterionScores = readPreviousLiveScores();
       const response = await fetch('/api/hello', {
         method: 'POST',
         headers: {
@@ -460,17 +509,15 @@ const ChatInterface: React.FC = () => {
           scriptReference,
           simulationConfigId,
           simulationFlowConfig: flowConfig,
-          markCompleted,
+          markCompleted: true,
           previousCriterionScores,
           message: text,
           history: nextHistory
         })
       });
-
       if (!response.ok) {
         throw new Error('Unable to reach mentor service.');
       }
-
       const data = (await response.json()) as ChatApiResponse;
       setMessages(prev => [...prev, { sender: 'mentor', text: data.reply }]);
       setConversationStatus(data.conversationStatus === 'completed' ? 'completed' : 'open');
@@ -513,10 +560,6 @@ const ChatInterface: React.FC = () => {
     await sendMessage(text, false);
   };
 
-  const handleValidateAndSend = async (text: string) => {
-    await sendMessage(text, true);
-  };
-
   const handleNewConversation = () => {
     setConversationId(`conv-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`);
     setConversationStartedAt(new Date().toISOString());
@@ -541,6 +584,24 @@ const ChatInterface: React.FC = () => {
         >
           + Nouvelle conversation
         </button>
+      </div>
+      {/* Liste déroulante simple pour choisir le simulateur */}
+      <div className="mb-4">
+        <label className="text-sm text-slate-300 mr-2">Choisir le simulateur :</label>
+        <select
+          value={selectedPromptId}
+          onChange={e => setSelectedPromptId(e.target.value)}
+          className="px-2 py-1 rounded bg-slate-700 text-slate-200 border border-slate-500"
+        >
+          {simulateurs.map(sim => (
+            <option key={sim.prompt_id} value={sim.prompt_id}>
+              {sim.titre}
+            </option>
+          ))}
+        </select>
+        {simulateurs.length > 0 && (
+          <div className="mt-1 text-xs text-slate-400">{simulateurs.find(s => s.prompt_id === selectedPromptId)?.description}</div>
+        )}
       </div>
       <div className="flex-1 overflow-y-auto space-y-4">
         {messages.map((msg, idx) => (
